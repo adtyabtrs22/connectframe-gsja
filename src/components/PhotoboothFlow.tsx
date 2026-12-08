@@ -62,6 +62,8 @@ export function PhotoboothFlow() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const resultCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hasSavedSessionRef = useRef(false);
+  const goToResultRef = useRef<(photosOverride?: (string | null)[]) => Promise<void>>(async () => {});
 
   // Deteksi in-app browser (WhatsApp / IG / LINE)
   useEffect(() => {
@@ -178,6 +180,10 @@ export function PhotoboothFlow() {
           }
         } else {
           setIsAutoSequence(false);
+          // Ke-4 pose selesai -> langsung ke halaman hasil tanpa perlu pencet tombol lagi
+          setTimeout(() => {
+            void goToResultRef.current(next);
+          }, 400);
         }
       }
       return next;
@@ -248,14 +254,16 @@ export function PhotoboothFlow() {
     async (
       frameToUse: FrameTemplate,
       orderOverride?: number[],
-      filterOverride?: PhotoFilterId
+      filterOverride?: PhotoFilterId,
+      photosOverride?: (string | null)[]
     ): Promise<HTMLCanvasElement | null> => {
       setRenderingResult(true);
       setUploadError(null);
       try {
         const order = orderOverride ?? randomOrder;
         const cssFilter = getCssFilter(filterOverride ?? selectedFilter);
-        const expandedPhotos = expandForFrame(photos, frameToUse, order);
+        const sourcePhotos = photosOverride ?? photos;
+        const expandedPhotos = expandForFrame(sourcePhotos, frameToUse, order);
         const canvas = await renderPhotostripCanvas(frameToUse, expandedPhotos, {
           filter: cssFilter,
         });
@@ -272,61 +280,78 @@ export function PhotoboothFlow() {
     [photos, randomOrder, selectedFilter, expandForFrame]
   );
 
-  const autoSaveToCloud = useCallback(async (canvas: HTMLCanvasElement, frameName: string) => {
-    setUploadingGallery(true);
-    setUploadError(null);
-    try {
-      // 1. Versi ringan (WebP 720px) untuk Supabase Galeri Web & Proyektor
-      const compressedBlob = await compressCanvasForGallery(canvas, 720, 0.75);
+  const autoSaveToCloud = useCallback(
+    async (canvas: HTMLCanvasElement, frameName: string) => {
+      if (hasSavedSessionRef.current) return;
+      hasSavedSessionRef.current = true;
+      setUploadingGallery(true);
+      setUploadError(null);
+      try {
+        const guestName = senderName.trim() || "Tamu Undangan";
+        const safeFileName = guestName
+          .replace(/[^a-zA-Z0-9\s-_]/g, "")
+          .trim()
+          .replace(/\s+/g, "-");
 
-      // 2. Versi HD tajam (JPEG kualitas 0.92 resolusi penuh) untuk Album Google Drive
-      const driveJpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+        // 1. Versi ringan (WebP 720px) untuk Supabase Galeri Web & Proyektor
+        const compressedBlob = await compressCanvasForGallery(canvas, 720, 0.75);
 
-      const [supaRes, driveRes] = await Promise.allSettled([
-        uploadGalleryPhoto(compressedBlob, "Tamu Undangan", frameName),
-        fetch("/api/upload-drive", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            base64: driveJpegDataUrl,
-            mimeType: "image/jpeg",
-            fileName: `grace-freddy-121226-${Date.now()}.jpg`,
+        // 2. Versi HD tajam (JPEG kualitas 0.92 resolusi penuh) untuk Album Google Drive
+        const driveJpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+
+        const [supaRes, driveRes] = await Promise.allSettled([
+          uploadGalleryPhoto(compressedBlob, guestName, frameName),
+          fetch("/api/upload-drive", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              base64: driveJpegDataUrl,
+              mimeType: "image/jpeg",
+              fileName: `${safeFileName || "Tamu-Undangan"}-${Date.now()}.jpg`,
+            }),
           }),
-        }),
-      ]);
+        ]);
 
-      if (supaRes.status === "fulfilled" || driveRes.status === "fulfilled") {
-        setUploadedToGallery(true);
-      } else {
+        if (supaRes.status === "fulfilled" || driveRes.status === "fulfilled") {
+          setUploadedToGallery(true);
+        } else {
+          setUploadError("Gagal menyimpan otomatis. Kamu masih bisa simpan ke HP.");
+        }
+      } catch (err) {
+        console.error("Auto-save error:", err);
         setUploadError("Gagal menyimpan otomatis. Kamu masih bisa simpan ke HP.");
+      } finally {
+        setUploadingGallery(false);
       }
-    } catch (err) {
-      console.error("Auto-save error:", err);
-      setUploadError("Gagal menyimpan otomatis. Kamu masih bisa simpan ke HP.");
-    } finally {
-      setUploadingGallery(false);
-    }
-  }, []);
+    },
+    [senderName]
+  );
 
-  const goToResult = async () => {
-    // Acak urutan pose untuk kolom kedua (pasti berbeda dari [0, 1, 2, 3])
-    const candidates = [
-      [1, 3, 0, 2],
-      [2, 0, 3, 1],
-      [3, 1, 2, 0],
-      [2, 3, 1, 0],
-      [3, 2, 0, 1],
-      [1, 0, 3, 2],
-    ];
-    const picked = candidates[Math.floor(Math.random() * candidates.length)];
-    setRandomOrder(picked);
-    setUploadedToGallery(false);
-    setStep("result");
-    const canvas = await generateResult(selectedFrame, picked);
-    if (canvas) {
-      void autoSaveToCloud(canvas, selectedFrame.name);
-    }
-  };
+  const goToResult = useCallback(
+    async (photosOverride?: (string | null)[]) => {
+      // Acak urutan pose untuk kolom kedua (pasti berbeda dari [0, 1, 2, 3])
+      const candidates = [
+        [1, 3, 0, 2],
+        [2, 0, 3, 1],
+        [3, 1, 2, 0],
+        [2, 3, 1, 0],
+        [3, 2, 0, 1],
+        [1, 0, 3, 2],
+      ];
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      setRandomOrder(picked);
+      setStep("result");
+      const canvas = await generateResult(selectedFrame, picked, undefined, photosOverride);
+      if (canvas && !hasSavedSessionRef.current) {
+        void autoSaveToCloud(canvas, selectedFrame.name);
+      }
+    },
+    [selectedFrame, generateResult, autoSaveToCloud]
+  );
+
+  useEffect(() => {
+    goToResultRef.current = goToResult;
+  }, [goToResult]);
 
   const handleDownloadHD = () => {
     if (!resultDataUrl) return;
@@ -386,21 +411,7 @@ export function PhotoboothFlow() {
     }
   };
 
-  const handleUploadToGallery = async () => {
-    if (!resultCanvasRef.current || uploadingGallery) return;
-    setUploadingGallery(true);
-    setUploadError(null);
-    try {
-      const compressedBlob = await compressCanvasForGallery(resultCanvasRef.current, 720, 0.75);
-      await uploadGalleryPhoto(compressedBlob, senderName, selectedFrame.name);
-      setUploadedToGallery(true);
-    } catch (err) {
-      console.error("Upload gallery error:", err);
-      setUploadError("Gagal mengirim ke galeri. Pastikan koneksi internet stabil.");
-    } finally {
-      setUploadingGallery(false);
-    }
-  };
+  // Sesi foto siap lanjut ke hasil (auto-save berjalan otomatis)
 
   const takenCount = photos.filter(Boolean).length;
   const allTaken = takenCount === 4;
@@ -454,16 +465,35 @@ export function PhotoboothFlow() {
         </div>
       )}
 
-      {/* STEP 1: PILIH FRAME */}
+      {/* STEP 1: ISI NAMA & PILIH FRAME */}
       {step === "select-frame" && (
         <section className="flex flex-1 flex-col">
           <div className="mb-5 text-center">
-            <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-              Pilih Frame Favoritmu
+            <h1 className="text-2xl font-extrabold text-[#2D4436] sm:text-3xl">
+              Isi Nama &amp; Pilih Frame
             </h1>
-            <p className="mt-1 text-sm text-slate-600 sm:text-base">
-              Setiap frame berisi <strong>4 pose foto</strong>. Ketuk salah satu untuk memilih.
+            <p className="mt-1 text-sm text-[#4A6153] sm:text-base">
+              Namamu akan dipakai untuk menyimpan hasil foto di Album &amp; Google Drive.
             </p>
+          </div>
+
+          {/* Input Nama di Awal */}
+          <div className="mx-auto mb-6 w-full max-w-md rounded-2xl border-2 border-[#C9A24D]/60 bg-white p-4 shadow-sm">
+            <label
+              htmlFor="guest-name-input"
+              className="mb-1.5 block text-sm font-extrabold text-[#2D4436]"
+            >
+              Nama Tamu / Keluarga
+            </label>
+            <input
+              id="guest-name-input"
+              type="text"
+              value={senderName}
+              onChange={(e) => setSenderName(e.target.value)}
+              placeholder="Contoh: Kel. Budi"
+              maxLength={40}
+              className="w-full rounded-xl border-2 border-[#D4CCB8] bg-[#FAF7F0] px-4 py-3 text-base font-medium text-[#1E2D24] placeholder:text-[#6E7F75] focus:border-[#2D4436] focus:bg-white focus:outline-none sm:text-sm"
+            />
           </div>
 
           {loadingFrames ? (
@@ -611,7 +641,7 @@ export function PhotoboothFlow() {
                 {allTaken && (
                   <button
                     type="button"
-                    onClick={goToResult}
+                    onClick={() => void goToResult()}
                     className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-[#C9A24D] px-6 py-3.5 text-base font-extrabold text-white shadow-lg shadow-[#C9A24D]/30 transition hover:bg-[#B68B35]"
                   >
                     <Sparkles className="h-5 w-5" aria-hidden="true" />
@@ -766,37 +796,6 @@ export function PhotoboothFlow() {
                 Bagikan ke WhatsApp / Simpan ke Galeri iPhone
               </button>
 
-              <div className="border-t border-slate-100 pt-4">
-                <label
-                  htmlFor="sender-name-input"
-                  className="block text-sm font-bold text-slate-800"
-                >
-                  Kirim Ulang dengan Nama (Opsional)
-                </label>
-                <p className="mb-2.5 text-xs text-slate-500">
-                  Foto sudah tersimpan otomatis. Isi nama jika ingin menandai namamu di album.
-                </p>
-                <input
-                  id="sender-name-input"
-                  type="text"
-                  value={senderName}
-                  onChange={(e) => setSenderName(e.target.value)}
-                  placeholder="Contoh: Kel. Budi"
-                  maxLength={40}
-                  className="mb-3 w-full rounded-xl border-2 border-[#D4CCB8] bg-white px-4 py-3 text-base font-medium text-[#1E2D24] placeholder:text-[#6E7F75] focus:border-[#2D4436] focus:outline-none sm:text-sm"
-                />
-
-                <button
-                  type="button"
-                  disabled={uploadingGallery || !resultDataUrl}
-                  onClick={handleUploadToGallery}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#9E7822] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#86651A] disabled:opacity-50"
-                >
-                  <Share2 className="h-4 w-4" aria-hidden="true" />
-                  {uploadingGallery ? "Mengirim..." : "Simpan dengan Nama Ini"}
-                </button>
-              </div>
-
               {/* Filter Warna Foto */}
               <div className="border-t border-slate-100 pt-4">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -851,6 +850,8 @@ export function PhotoboothFlow() {
                 <button
                   type="button"
                   onClick={() => {
+                    hasSavedSessionRef.current = false;
+                    setUploadedToGallery(false);
                     setIsAutoSequence(false);
                     setCountdown(null);
                     setPhotos([null, null, null, null]);
@@ -867,6 +868,8 @@ export function PhotoboothFlow() {
                 <button
                   type="button"
                   onClick={() => {
+                    hasSavedSessionRef.current = false;
+                    setUploadedToGallery(false);
                     setIsAutoSequence(false);
                     setCountdown(null);
                     setPhotos([null, null, null, null]);
