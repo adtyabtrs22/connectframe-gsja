@@ -276,13 +276,11 @@ export function PhotoboothFlow() {
     setUploadingGallery(true);
     setUploadError(null);
     try {
+      // 1. Versi ringan (WebP 720px) untuk Supabase Galeri Web & Proyektor
       const compressedBlob = await compressCanvasForGallery(canvas, 720, 0.75);
 
-      const driveBase64 = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.readAsDataURL(compressedBlob);
-      });
+      // 2. Versi HD tajam (JPEG kualitas 0.92 resolusi penuh) untuk Album Google Drive
+      const driveJpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
 
       const [supaRes, driveRes] = await Promise.allSettled([
         uploadGalleryPhoto(compressedBlob, "Tamu Undangan", frameName),
@@ -290,9 +288,9 @@ export function PhotoboothFlow() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            base64: driveBase64,
-            mimeType: compressedBlob.type || "image/webp",
-            fileName: `grace-freddy-121226-${Date.now()}.webp`,
+            base64: driveJpegDataUrl,
+            mimeType: "image/jpeg",
+            fileName: `grace-freddy-121226-${Date.now()}.jpg`,
           }),
         }),
       ]);
@@ -785,14 +783,14 @@ export function PhotoboothFlow() {
                   onChange={(e) => setSenderName(e.target.value)}
                   placeholder="Contoh: Kel. Budi"
                   maxLength={40}
-                  className="mb-3 w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-base font-medium text-slate-800 focus:border-[#2D4436] focus:outline-none sm:text-sm"
+                  className="mb-3 w-full rounded-xl border-2 border-[#D4CCB8] bg-white px-4 py-3 text-base font-medium text-[#1E2D24] placeholder:text-[#6E7F75] focus:border-[#2D4436] focus:outline-none sm:text-sm"
                 />
 
                 <button
                   type="button"
                   disabled={uploadingGallery || !resultDataUrl}
                   onClick={handleUploadToGallery}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C9A24D] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#B68B35] disabled:opacity-50"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#9E7822] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#86651A] disabled:opacity-50"
                 >
                   <Share2 className="h-4 w-4" aria-hidden="true" />
                   {uploadingGallery ? "Mengirim..." : "Simpan dengan Nama Ini"}

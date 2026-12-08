@@ -83,9 +83,9 @@ export function AdminFrameEditor({
         setStatusMsg(
           `Otomatis mendeteksi ${result.slots.length} lubang transparan pada PNG! Tinggal cek preview lalu Simpan Frame.`
         );
-      } else if (result.mode === "chroma-green") {
+      } else if (result.mode === "chroma-green" || result.mode === "uniform-color") {
         setStatusMsg(
-          `Otomatis melubangi ${result.slots.length} kotak hijau menjadi transparan & menempatkan frame di atas foto!`
+          `Otomatis mendeteksi & melubangi ${result.slots.length} kotak foto menjadi transparan! Tinggal cek preview lalu Simpan Frame.`
         );
       } else {
         setStatusMsg(
@@ -386,10 +386,10 @@ export function AdminFrameEditor({
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-extrabold text-white hover:bg-sky-600">
                   <Upload className="h-4 w-4" aria-hidden="true" />
-                  Upload Frame PNG
+                  Upload Frame PNG / JPG
                   <input
                     type="file"
-                    accept="image/png,image/webp"
+                    accept="image/png,image/jpeg,image/webp"
                     onChange={handlePngChange}
                     className="hidden"
                   />

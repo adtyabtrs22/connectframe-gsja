@@ -6,6 +6,9 @@ interface DetectedBox {
   maxX: number;
   maxY: number;
   area: number;
+  avgR: number;
+  avgG: number;
+  avgB: number;
 }
 
 function findConnectedBoxes(
@@ -39,6 +42,9 @@ function findConnectedBoxes(
       let minY = y;
       let maxY = y;
       let area = 0;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
       let touchesOuterBorder = false;
 
       let head = 0;
@@ -46,7 +52,11 @@ function findConnectedBoxes(
         const curr = queue[head++];
         const cx = curr % cw;
         const cy = Math.floor(curr / cw);
+        const idx = curr * 4;
         area++;
+        sumR += data[idx];
+        sumG += data[idx + 1];
+        sumB += data[idx + 2];
 
         if (cx < minX) minX = cx;
         if (cx > maxX) maxX = cx;
@@ -77,7 +87,122 @@ function findConnectedBoxes(
       }
 
       if (!touchesOuterBorder && area >= minHoleArea) {
-        boxes.push({ minX, minY, maxX, maxY, area });
+        boxes.push({
+          minX,
+          minY,
+          maxX,
+          maxY,
+          area,
+          avgR: Math.round(sumR / area),
+          avgG: Math.round(sumG / area),
+          avgB: Math.round(sumB / area),
+        });
+      }
+    }
+  }
+
+  return boxes;
+}
+
+/**
+ * Mendeteksi 4 atau 8 kotak foto dengan warna seragam apa pun (putih, krem, sage, dll.)
+ * menggunakan region-growing berbasis kemiripan warna lokal.
+ */
+function findUniformColorBoxes(
+  cw: number,
+  ch: number,
+  data: Uint8ClampedArray
+): DetectedBox[] {
+  const visited = new Uint8Array(cw * ch);
+  const boxes: DetectedBox[] = [];
+  const minArea = Math.round(cw * ch * 0.03);
+  const maxArea = Math.round(cw * ch * 0.28);
+  const tolerance = 18;
+
+  for (let y = 3; y < ch - 3; y++) {
+    for (let x = 3; x < cw - 3; x++) {
+      const startPos = y * cw + x;
+      if (visited[startPos]) continue;
+
+      const sIdx = startPos * 4;
+      if (data[sIdx + 3] < 200) continue;
+
+      const seedR = data[sIdx];
+      const seedG = data[sIdx + 1];
+      const seedB = data[sIdx + 2];
+
+      const queue: number[] = [startPos];
+      visited[startPos] = 1;
+      let minX = x;
+      let maxX = x;
+      let minY = y;
+      let maxY = y;
+      let area = 0;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let touchesOuterBorder = false;
+
+      let head = 0;
+      while (head < queue.length) {
+        const curr = queue[head++];
+        const cx = curr % cw;
+        const cy = Math.floor(curr / cw);
+        const idx = curr * 4;
+        area++;
+        sumR += data[idx];
+        sumG += data[idx + 1];
+        sumB += data[idx + 2];
+
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+
+        if (cx <= 1 || cx >= cw - 2 || cy <= 1 || cy >= ch - 2) {
+          touchesOuterBorder = true;
+        }
+
+        const neighbors = [
+          cx > 0 ? curr - 1 : -1,
+          cx < cw - 1 ? curr + 1 : -1,
+          cy > 0 ? curr - cw : -1,
+          cy < ch - 1 ? curr + cw : -1,
+        ];
+
+        for (const nPos of neighbors) {
+          if (nPos !== -1 && !visited[nPos]) {
+            const nIdx = nPos * 4;
+            if (
+              data[nIdx + 3] >= 200 &&
+              Math.abs(data[nIdx] - seedR) <= tolerance &&
+              Math.abs(data[nIdx + 1] - seedG) <= tolerance &&
+              Math.abs(data[nIdx + 2] - seedB) <= tolerance
+            ) {
+              visited[nPos] = 1;
+              queue.push(nPos);
+            }
+          }
+        }
+      }
+
+      if (!touchesOuterBorder && area >= minArea && area <= maxArea) {
+        const bw = maxX - minX + 1;
+        const bh = maxY - minY + 1;
+        const fillRatio = area / (bw * bh);
+        // Kotak foto berbentuk persegi/persegi panjang yang cukup penuh (>= 65% bounding box)
+        if (fillRatio >= 0.65 && bw >= cw * 0.25) {
+          boxes.push({
+            minX,
+            minY,
+            maxX,
+            maxY,
+            area,
+            avgR: Math.round(sumR / area),
+            avgG: Math.round(sumG / area),
+            avgB: Math.round(sumB / area),
+          });
+        }
       }
     }
   }
@@ -94,34 +219,18 @@ function boxesToSlots(
 ): PhotoSlot[] {
   const topN = boxes.sort((a, b) => b.area - a.area).slice(0, count);
 
-  if (count === 8) {
-    // Pisahkan kolom kiri & kolom kanan, lalu masing-masing urutkan dari atas ke bawah
-    const midX = cw / 2;
-    const leftCol = topN
-      .filter((b) => (b.minX + b.maxX) / 2 < midX)
-      .sort((a, b) => a.minY - b.minY);
-    const rightCol = topN
-      .filter((b) => (b.minX + b.maxX) / 2 >= midX)
-      .sort((a, b) => a.minY - b.minY);
-    const ordered = [...leftCol, ...rightCol];
+  const ordered =
+    count === 8
+      ? [
+          ...topN
+            .filter((b) => (b.minX + b.maxX) / 2 < cw / 2)
+            .sort((a, b) => a.minY - b.minY),
+          ...topN
+            .filter((b) => (b.minX + b.maxX) / 2 >= cw / 2)
+            .sort((a, b) => a.minY - b.minY),
+        ]
+      : topN.sort((a, b) => a.minY - b.minY);
 
-    return ordered.map((b, idx) => {
-      const x = Math.max(0, ((b.minX - 0.5) / cw) * 100);
-      const y = Math.max(0, ((b.minY - 0.5) / ch) * 100);
-      const w = Math.min(100 - x, ((b.maxX - b.minX + 2) / cw) * 100);
-      const h = Math.min(100 - y, ((b.maxY - b.minY + 2) / ch) * 100);
-      return {
-        id: idx + 1,
-        x: Number(x.toFixed(1)),
-        y: Number(y.toFixed(1)),
-        width: Number(w.toFixed(1)),
-        height: Number(h.toFixed(1)),
-        zIndex: startZIndex + idx,
-      };
-    });
-  }
-
-  const ordered = topN.sort((a, b) => a.minY - b.minY);
   return ordered.map((b, idx) => {
     const x = Math.max(0, ((b.minX - 0.5) / cw) * 100);
     const y = Math.max(0, ((b.minY - 0.5) / ch) * 100);
@@ -143,12 +252,16 @@ function isChromaGreen(r: number, g: number, b: number, a: number): boolean {
 }
 
 /**
- * Mengubah piksel hijau chroma-key pada PNG resolusi penuh menjadi transparan
- * sehingga ornamen/stiker di pinggir kotak foto tetap berada di atas foto.
+ * Melubangi piksel warna kotak foto (baik hijau chroma-key atau warna kotak seragam di dalam bounding box)
+ * menjadi transparan agar ornamen/bunga/klip di tepi kotak tetap berada di atas foto.
  */
-async function stripChromaGreenToTransparentPng(
+async function punchOutBoxesToTransparentPng(
   img: HTMLImageElement,
-  originalFileName: string
+  boxes: DetectedBox[],
+  cw: number,
+  ch: number,
+  originalFileName: string,
+  mode: "chroma-green" | "uniform-color"
 ): Promise<File> {
   const fullCanvas = document.createElement("canvas");
   fullCanvas.width = img.width;
@@ -160,13 +273,36 @@ async function stripChromaGreenToTransparentPng(
   const imgData = ctx.getImageData(0, 0, img.width, img.height);
   const px = imgData.data;
 
-  for (let i = 0; i < px.length; i += 4) {
-    const r = px[i];
-    const g = px[i + 1];
-    const b = px[i + 2];
-    const a = px[i + 3];
-    if (isChromaGreen(r, g, b, a)) {
-      px[i + 3] = 0;
+  if (mode === "chroma-green") {
+    for (let i = 0; i < px.length; i += 4) {
+      if (isChromaGreen(px[i], px[i + 1], px[i + 2], px[i + 3])) {
+        px[i + 3] = 0;
+      }
+    }
+  } else {
+    // Hanya hapus warna kotak di dalam masing-masing bounding box agar teks/renda di luar kotak aman
+    const scaleX = img.width / cw;
+    const scaleY = img.height / ch;
+    const tol = 28;
+
+    for (const b of boxes) {
+      const x0 = Math.max(0, Math.floor(b.minX * scaleX));
+      const x1 = Math.min(img.width - 1, Math.ceil((b.maxX + 1) * scaleX));
+      const y0 = Math.max(0, Math.floor(b.minY * scaleY));
+      const y1 = Math.min(img.height - 1, Math.ceil((b.maxY + 1) * scaleY));
+
+      for (let py = y0; py <= y1; py++) {
+        for (let pxX = x0; pxX <= x1; pxX++) {
+          const i = (py * img.width + pxX) * 4;
+          if (
+            Math.abs(px[i] - b.avgR) <= tol &&
+            Math.abs(px[i + 1] - b.avgG) <= tol &&
+            Math.abs(px[i + 2] - b.avgB) <= tol
+          ) {
+            px[i + 3] = 0;
+          }
+        }
+      }
     }
   }
 
@@ -185,7 +321,6 @@ async function stripChromaGreenToTransparentPng(
 
 /**
  * Menggandakan 1 frame strip (4 kotak) menjadi 2 kolom berdampingan di kanvas 9:16 (1080x1920)
- * sehingga admin cukup upload 1 desain strip saja untuk menghasilkan 8 kotak (4 pose acak).
  */
 export async function duplicateFrameToDouble916(
   frameUrl: string,
@@ -215,11 +350,8 @@ export async function duplicateFrameToDouble916(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas tidak tersedia");
 
-  // Gambar strip kiri dan kanan (mengisi penuh 540x1920 masing-masing agar full 9:16)
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-  if (backgroundColor && backgroundColor !== "transparent") {
-    // Biarkan transparan di area lubang foto; hanya gambar PNG-nya langsung
-  }
+  void backgroundColor;
   ctx.drawImage(img, 0, 0, halfW, canvasHeight);
   ctx.drawImage(img, halfW, 0, halfW, canvasHeight);
 
@@ -260,16 +392,15 @@ export async function duplicateFrameToDouble916(
 }
 
 /**
- * Menganalisis PNG frame yang di-upload di panel Admin:
- * 1. Menempatkan gambar secara proporsional (contain) di canvas 9:16.
- * 2. Mendeteksi 4 lubang transparan (alpha < 40), ATAU 4 kotak hijau chroma-key (#9eff1f / #00ff00)
- *    lalu otomatis melubangi warna hijau menjadi transparan.
- * 3. Jika tidak ada keduanya, menyusun 4 kotak foto rapi di dalam area gambar.
+ * Menganalisis PNG/JPG frame yang di-upload di panel Admin:
+ * 1. Menyesuaikan ukuran kanvas HD dengan rasio asli gambar.
+ * 2. Mendeteksi 4/8 lubang transparan, ATAU 4/8 kotak hijau chroma-key,
+ *    ATAU 4/8 kotak warna seragam (putih, krem, sage, dll.) lalu otomatis melubanginya.
  */
 export async function detectSlotsFromFramePng(file: File): Promise<{
   slots: PhotoSlot[];
   recommendedFrameZIndex: number;
-  mode: "transparent" | "chroma-green" | "fallback";
+  mode: "transparent" | "chroma-green" | "uniform-color" | "fallback";
   processedFile?: File;
   canvasWidth: number;
   canvasHeight: number;
@@ -283,7 +414,6 @@ export async function detectSlotsFromFramePng(file: File): Promise<{
       el.src = imgUrl;
     });
 
-    // Sesuaikan ukuran kanvas HD dengan rasio asli gambar PNG (tanpa pinggiran kosong)
     const canvasHeight = 1920;
     const canvasWidth = Math.max(400, Math.round(canvasHeight * (img.width / img.height)));
 
@@ -337,7 +467,7 @@ export async function detectSlotsFromFramePng(file: File): Promise<{
       };
     }
 
-    // 2. Cek kotak hijau terang / chroma-key (mis. #9eff1f atau #00ff00 dari Canva)
+    // 2. Cek kotak hijau terang / chroma-key
     const greenBoxes = findConnectedBoxes(
       cw,
       ch,
@@ -350,7 +480,14 @@ export async function detectSlotsFromFramePng(file: File): Promise<{
     );
 
     if (greenBoxes.length >= 8) {
-      const processedFile = await stripChromaGreenToTransparentPng(img, file.name);
+      const processedFile = await punchOutBoxesToTransparentPng(
+        img,
+        greenBoxes,
+        cw,
+        ch,
+        file.name,
+        "chroma-green"
+      );
       return {
         slots: boxesToSlots(greenBoxes, cw, ch, 1, 8),
         recommendedFrameZIndex: 10,
@@ -362,7 +499,14 @@ export async function detectSlotsFromFramePng(file: File): Promise<{
     }
 
     if (greenBoxes.length >= 4) {
-      const processedFile = await stripChromaGreenToTransparentPng(img, file.name);
+      const processedFile = await punchOutBoxesToTransparentPng(
+        img,
+        greenBoxes,
+        cw,
+        ch,
+        file.name,
+        "chroma-green"
+      );
       return {
         slots: boxesToSlots(greenBoxes, cw, ch, 1, 4),
         recommendedFrameZIndex: 6,
@@ -373,7 +517,49 @@ export async function detectSlotsFromFramePng(file: File): Promise<{
       };
     }
 
-    // 3. Fallback proporsional penuh di dalam gambar
+    // 3. Cek 4 atau 8 kotak warna seragam (putih, krem, sage, dll. — cocok untuk JPG/PNG Canva)
+    const uniformBoxes = findUniformColorBoxes(cw, ch, data);
+    if (uniformBoxes.length >= 8) {
+      const top8 = uniformBoxes.sort((a, b) => b.area - a.area).slice(0, 8);
+      const processedFile = await punchOutBoxesToTransparentPng(
+        img,
+        top8,
+        cw,
+        ch,
+        file.name,
+        "uniform-color"
+      );
+      return {
+        slots: boxesToSlots(top8, cw, ch, 1, 8),
+        recommendedFrameZIndex: 10,
+        mode: "uniform-color",
+        processedFile,
+        canvasWidth,
+        canvasHeight,
+      };
+    }
+
+    if (uniformBoxes.length >= 4) {
+      const top4 = uniformBoxes.sort((a, b) => b.area - a.area).slice(0, 4);
+      const processedFile = await punchOutBoxesToTransparentPng(
+        img,
+        top4,
+        cw,
+        ch,
+        file.name,
+        "uniform-color"
+      );
+      return {
+        slots: boxesToSlots(top4, cw, ch, 1, 4),
+        recommendedFrameZIndex: 6,
+        mode: "uniform-color",
+        processedFile,
+        canvasWidth,
+        canvasHeight,
+      };
+    }
+
+    // 4. Fallback proporsional penuh di dalam gambar
     const slots: PhotoSlot[] = [0, 1, 2, 3].map((idx) => ({
       id: idx + 1,
       x: 8,
