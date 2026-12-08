@@ -282,6 +282,17 @@ export function PhotoboothFlow() {
     [photos, randomOrder, selectedFilter, expandForFrame]
   );
 
+  // Peringatan jika tamu mencoba menutup tab saat foto masih dalam proses upload (1-2 detik)
+  useEffect(() => {
+    if (!uploadingGallery) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [uploadingGallery]);
+
   const autoSaveToCloud = useCallback(
     async (canvas: HTMLCanvasElement, frameName: string) => {
       if (hasSavedSessionRef.current) return;
@@ -290,16 +301,21 @@ export function PhotoboothFlow() {
       setUploadError(null);
       try {
         const guestName = senderName.trim() || "Tamu Undangan";
-        const safeFileName = guestName
-          .replace(/[^a-zA-Z0-9\s-_]/g, "")
-          .trim()
-          .replace(/\s+/g, "-");
+        const cleanBaseName = guestName.replace(/[\\/:*?"<>|]/g, "").trim() || "Tamu Undangan";
 
-        // 1. Versi ringan (WebP 720px) untuk Supabase Galeri Web & Proyektor
+        // 1. Versi ringan (WebP 720px) untuk Supabase Album Web & Proyektor
         const compressedBlob = await compressCanvasForGallery(canvas, 720, 0.75);
 
-        // 2. Versi HD tajam (JPEG kualitas 0.92 resolusi penuh) untuk Album Google Drive
-        const driveJpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+        // 2. Versi HD penuh (sama persis dengan tombol Simpan Foto HD) untuk Google Drive
+        let driveDataUrl = canvas.toDataURL("image/png");
+        let driveMime = "image/png";
+        let driveExt = "png";
+        // Jika ukuran base64 PNG melebihi ~3.5MB (batas payload Vercel 4.5MB), gunakan JPEG 0.96 HD
+        if (driveDataUrl.length > 3_500_000) {
+          driveDataUrl = canvas.toDataURL("image/jpeg", 0.96);
+          driveMime = "image/jpeg";
+          driveExt = "jpg";
+        }
 
         const [supaRes, driveRes] = await Promise.allSettled([
           uploadGalleryPhoto(compressedBlob, guestName, frameName),
@@ -307,9 +323,9 @@ export function PhotoboothFlow() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              base64: driveJpegDataUrl,
-              mimeType: "image/jpeg",
-              fileName: `${safeFileName || "Tamu-Undangan"}-${Date.now()}.jpg`,
+              base64: driveDataUrl,
+              mimeType: driveMime,
+              fileName: `${cleanBaseName}.${driveExt}`,
             }),
           }),
         ]);
@@ -357,9 +373,12 @@ export function PhotoboothFlow() {
 
   const handleDownloadHD = () => {
     if (!resultDataUrl) return;
+    const cleanBaseName =
+      (senderName.trim() || "Grace-Freddy-121226").replace(/[\\/:*?"<>|]/g, "").trim() ||
+      "Grace-Freddy-121226";
     const a = document.createElement("a");
     a.href = resultDataUrl;
-    a.download = `grace-freddy-121226-${Date.now()}.png`;
+    a.download = `${cleanBaseName}.png`;
     a.click();
   };
 
@@ -437,7 +456,7 @@ export function PhotoboothFlow() {
             className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {step === "result" ? "Edit Pose" : "Pilih Frame"}
+            {step === "result" ? "Ubah Pose" : "Pilih Frame"}
           </button>
         )}
 
@@ -879,19 +898,14 @@ export function PhotoboothFlow() {
                 <button
                   type="button"
                   onClick={() => {
-                    hasSavedSessionRef.current = false;
-                    setUploadedToGallery(false);
                     setIsAutoSequence(false);
                     setCountdown(null);
-                    setPhotos([null, null, null, null]);
-                    setResultDataUrl(null);
-                    setActiveSlot(0);
                     setStep("capture");
                   }}
                   className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Foto Ulang dari Awal
+                  Ubah / Foto Ulang Pose
                 </button>
 
                 <button
