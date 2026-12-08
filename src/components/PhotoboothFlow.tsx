@@ -51,6 +51,7 @@ export function PhotoboothFlow() {
   const [resultDataUrl, setResultDataUrl] = useState<string | null>(null);
   const [renderingResult, setRenderingResult] = useState(false);
   const [senderName, setSenderName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [uploadedToGallery, setUploadedToGallery] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export function PhotoboothFlow() {
   const streamRef = useRef<MediaStream | null>(null);
   const resultCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hasSavedSessionRef = useRef(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const goToResultRef = useRef<(photosOverride?: (string | null)[]) => Promise<void>>(async () => {});
 
   // Deteksi in-app browser (WhatsApp / IG / LINE)
@@ -477,23 +479,41 @@ export function PhotoboothFlow() {
             </p>
           </div>
 
-          {/* Input Nama di Awal */}
+          {/* Input Nama di Awal (Wajib) */}
           <div className="mx-auto mb-6 w-full max-w-md rounded-2xl border-2 border-[#C9A24D]/60 bg-white p-4 shadow-sm">
             <label
               htmlFor="guest-name-input"
               className="mb-1.5 block text-sm font-extrabold text-[#2D4436]"
             >
-              Nama Tamu / Keluarga
+              Nama Tamu / Keluarga <span className="text-rose-600">*</span>
             </label>
             <input
+              ref={nameInputRef}
               id="guest-name-input"
               type="text"
+              required
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? "guest-name-error" : undefined}
               value={senderName}
-              onChange={(e) => setSenderName(e.target.value)}
-              placeholder="Contoh: Kel. Budi"
+              onChange={(e) => {
+                setSenderName(e.target.value);
+                if (nameError && e.target.value.trim()) {
+                  setNameError(null);
+                }
+              }}
+              placeholder="Contoh: Kel. Aditya"
               maxLength={40}
-              className="w-full rounded-xl border-2 border-[#D4CCB8] bg-[#FAF7F0] px-4 py-3 text-base font-medium text-[#1E2D24] placeholder:text-[#6E7F75] focus:border-[#2D4436] focus:bg-white focus:outline-none sm:text-sm"
+              className={`w-full rounded-xl border-2 bg-[#FAF7F0] px-4 py-3 text-base font-medium text-[#1E2D24] placeholder:text-[#6E7F75] focus:bg-white focus:outline-none sm:text-sm ${
+                nameError
+                  ? "border-rose-500 focus:border-rose-600"
+                  : "border-[#D4CCB8] focus:border-[#2D4436]"
+              }`}
             />
+            {nameError && (
+              <p id="guest-name-error" role="alert" className="mt-1.5 text-xs font-bold text-rose-600">
+                {nameError}
+              </p>
+            )}
           </div>
 
           {loadingFrames ? (
@@ -519,7 +539,16 @@ export function PhotoboothFlow() {
             <div className="w-full max-w-md rounded-2xl bg-[#FAF7F0]/90 p-1.5 backdrop-blur-md">
               <button
                 type="button"
-                onClick={() => setStep("capture")}
+                onClick={() => {
+                  if (!senderName.trim()) {
+                    setNameError("Silakan tulis nama atau nama keluargamu dulu ya.");
+                    nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    nameInputRef.current?.focus();
+                    return;
+                  }
+                  setNameError(null);
+                  setStep("capture");
+                }}
                 className="inline-flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-[#2D4436] px-8 py-4 text-lg font-extrabold text-[#FAF7F0] shadow-xl shadow-[#2D4436]/25 transition hover:bg-[#385544] active:scale-[0.98]"
               >
                 Lanjut Ambil Foto
@@ -714,7 +743,7 @@ export function PhotoboothFlow() {
           <div className="text-center">
             <h1 className="text-2xl font-extrabold text-[#2D4436]">Hasil Fotomu Siap!</h1>
             <p className="mt-1 text-sm text-[#4A6153]">
-              Fotomu otomatis tersimpan ke Album Pernikahan Grace &amp; Freddy.
+              Fotomu otomatis tersimpan ke Album Momen Acara Pernikahan Grace &amp; Freddy.
             </p>
           </div>
 
@@ -722,13 +751,13 @@ export function PhotoboothFlow() {
           <div className="w-full max-w-2xl">
             {uploadingGallery && (
               <div className="rounded-2xl border border-[#C9A24D]/50 bg-[#FAF7F0] px-4 py-3 text-center text-sm font-bold text-[#2D4436]">
-                Menyimpan otomatis ke Album &amp; Google Drive...
+                Menyimpan otomatis ke Album Momen Acara &amp; Google Drive...
               </div>
             )}
             {uploadedToGallery && !uploadingGallery && (
               <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">
                 <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
-                <span>Tersimpan otomatis ke Album Pernikahan!</span>
+                <span>Tersimpan otomatis ke Album Momen Acara Pernikahan!</span>
                 <Link href="/gallery" className="underline">
                   Lihat Album →
                 </Link>

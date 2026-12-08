@@ -67,7 +67,7 @@ export default function HomePage() {
           className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#E2D9C5] bg-[#FAF7F0] px-5 py-3 text-sm font-extrabold text-[#2D4436] transition hover:border-[#C9A24D] hover:bg-[#F3EDE0]"
         >
           <Images className="h-4 w-4 text-[#B68B35]" aria-hidden="true" />
-          Lihat Album Pernikahan
+          Lihat Album Momen Acara Pernikahan
         </Link>
       </div>
 

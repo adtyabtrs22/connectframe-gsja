@@ -67,7 +67,7 @@ export default function AdminPage() {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-200 text-slate-900">
             <Lock className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-black text-slate-900">Panel Admin Gereja</h1>
+          <h1 className="text-xl font-black text-slate-900">Panel Admin</h1>
           <p className="mt-1 text-xs text-slate-500">
             Masukkan PIN Admin untuk mengelola frame &amp; galeri.
           </p>

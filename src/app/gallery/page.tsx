@@ -95,7 +95,7 @@ export default function GalleryPage() {
 
         <div className="mb-6 text-center">
           <h1 className="text-2xl font-black text-[#2D4436] sm:text-3xl">
-            Album Pernikahan Grace &amp; Freddy
+            Album Momen Acara Pernikahan Grace &amp; Freddy
           </h1>
           <p className="mt-1 text-sm text-[#4A6153]">
             Ketuk foto mana saja untuk melihat ukuran penuh atau menyimpannya.
