@@ -22,10 +22,10 @@ export const DEFAULT_8_SLOTS: PhotoSlot[] = [
 
 export const BUILT_IN_FRAMES: FrameTemplate[] = [
   {
-    id: "builtin-classic-cream",
-    name: "Klasik Gereja (Krem)",
+    id: "builtin-classic-sage",
+    name: "Grace & Freddy (Sage)",
     frameUrl: null,
-    backgroundColor: "#FFFDF7",
+    backgroundColor: "#2D4436",
     frameZIndex: 1,
     canvasWidth: 680,
     canvasHeight: 1920,

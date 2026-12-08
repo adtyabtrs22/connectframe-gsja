@@ -178,11 +178,13 @@ export async function generatePhotostripVideo(
       }
 
       if (!frameImg) {
-        const isDark = frame.backgroundColor.toLowerCase() === "#0f172a";
-        ctx.fillStyle = isDark ? "#F8FAFC" : "#1E293B";
+        const isDark =
+          frame.backgroundColor.toLowerCase() === "#0f172a" ||
+          frame.backgroundColor.toLowerCase() === "#2d4436";
+        ctx.fillStyle = isDark ? "#F5E6C4" : "#2D4436";
         ctx.font = "bold 30px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("CONNECTFRAME • GSJA EL SHADDAI", width / 2, height - 85);
+        ctx.fillText("Grace & Freddy • 12.12.26", width / 2, height - 85);
       }
 
       if (elapsed < totalDurationMs) {

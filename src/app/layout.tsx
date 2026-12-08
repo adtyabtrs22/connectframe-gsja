@@ -9,15 +9,15 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "ConnectFrame — GSJA El Shaddai Batu Kajang",
+  title: "Grace & Freddy — 12.12.26 | Wedding Photobooth",
   description:
-    "ConnectFrame GSJA El Shaddai Batu Kajang — Natal: Terang Di Dalam Kegelapan. Pilih frame, foto 4 gaya, simpan ke HP, dan bagikan ke galeri gereja.",
+    "The Wedding of Grace & Freddy (12.12.26). Pilih frame, foto 4 gaya seru, dan abadikan momen di album pernikahan kami.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${plusJakarta.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-[#FFFBF2] text-slate-900 font-sans selection:bg-amber-200">
+      <body className="min-h-full flex flex-col bg-[#FAF7F0] text-[#1E2D24] font-sans selection:bg-[#E8D8B0]">
         {children}
       </body>
     </html>

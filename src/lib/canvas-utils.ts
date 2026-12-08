@@ -119,22 +119,19 @@ export async function renderPhotostripCanvas(
     }
   }
 
-  // 3. Jika frame bawaan (tanpa PNG overlay), tambahkan footer gereja yang rapi
+  // 3. Jika frame bawaan (tanpa PNG overlay), tambahkan footer wedding yang rapi
   if (!frame.frameUrl) {
-    const isDark = frame.backgroundColor.toLowerCase() === "#0f172a";
-    ctx.fillStyle = isDark ? "#F8FAFC" : "#1E293B";
+    const isDark =
+      frame.backgroundColor.toLowerCase() === "#0f172a" ||
+      frame.backgroundColor.toLowerCase() === "#2d4436";
+    ctx.fillStyle = isDark ? "#F5E6C4" : "#2D4436";
     ctx.font = "bold 40px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(options?.footerText || "CONNECTFRAME • GSJA EL SHADDAI", width / 2, height - 125);
+    ctx.fillText(options?.footerText || "Grace & Freddy", width / 2, height - 125);
 
-    ctx.fillStyle = isDark ? "#94A3B8" : "#64748B";
-    ctx.font = "500 26px sans-serif";
-    const today = new Date().toLocaleDateString("id-ID", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-    ctx.fillText(today, width / 2, height - 75);
+    ctx.fillStyle = isDark ? "#D9C398" : "#64748B";
+    ctx.font = "600 28px sans-serif";
+    ctx.fillText("12.12.26", width / 2, height - 75);
   }
 
   return canvas;

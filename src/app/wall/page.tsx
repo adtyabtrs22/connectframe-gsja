@@ -43,24 +43,24 @@ export default function LiveWallPage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 px-5 py-6 text-white sm:px-8">
+    <main className="min-h-screen bg-[#1A2920] px-5 py-6 text-[#FAF7F0] sm:px-8">
       {/* Header Proyektor */}
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#2D4436] pb-4">
         <div className="flex items-center gap-3">
           <Link
             href="/gallery"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#3B5746] bg-[#23362B] px-3 py-1.5 text-xs font-bold text-[#E8DEC8] hover:bg-[#2D4436]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Galeri
           </Link>
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-amber-300">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-[#E2C06B]">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              ConnectFrame • GSJA El Shaddai Batu Kajang
+              The Wedding • 12.12.26
             </div>
             <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">
-              Natal: Terang Di Dalam Kegelapan
+              Grace &amp; Freddy
             </h1>
           </div>
         </div>
@@ -68,7 +68,7 @@ export default function LiveWallPage() {
         <button
           type="button"
           onClick={toggleFullscreen}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800"
+          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#3B5746] bg-[#23362B] px-4 py-2 text-xs font-bold text-[#FAF7F0] hover:bg-[#2D4436]"
         >
           {isFullscreen ? (
             <>

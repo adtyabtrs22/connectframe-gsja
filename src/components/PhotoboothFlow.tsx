@@ -249,9 +249,8 @@ export function PhotoboothFlow() {
       frameToUse: FrameTemplate,
       orderOverride?: number[],
       filterOverride?: PhotoFilterId
-    ) => {
+    ): Promise<HTMLCanvasElement | null> => {
       setRenderingResult(true);
-      setUploadedToGallery(false);
       setUploadError(null);
       try {
         const order = orderOverride ?? randomOrder;
@@ -262,14 +261,54 @@ export function PhotoboothFlow() {
         });
         resultCanvasRef.current = canvas;
         setResultDataUrl(canvas.toDataURL("image/png"));
+        return canvas;
       } catch (err) {
         console.error("Render error:", err);
+        return null;
       } finally {
         setRenderingResult(false);
       }
     },
     [photos, randomOrder, selectedFilter, expandForFrame]
   );
+
+  const autoSaveToCloud = useCallback(async (canvas: HTMLCanvasElement, frameName: string) => {
+    setUploadingGallery(true);
+    setUploadError(null);
+    try {
+      const compressedBlob = await compressCanvasForGallery(canvas, 720, 0.75);
+
+      const driveBase64 = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(compressedBlob);
+      });
+
+      const [supaRes, driveRes] = await Promise.allSettled([
+        uploadGalleryPhoto(compressedBlob, "Tamu Undangan", frameName),
+        fetch("/api/upload-drive", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            base64: driveBase64,
+            mimeType: compressedBlob.type || "image/webp",
+            fileName: `grace-freddy-121226-${Date.now()}.webp`,
+          }),
+        }),
+      ]);
+
+      if (supaRes.status === "fulfilled" || driveRes.status === "fulfilled") {
+        setUploadedToGallery(true);
+      } else {
+        setUploadError("Gagal menyimpan otomatis. Kamu masih bisa simpan ke HP.");
+      }
+    } catch (err) {
+      console.error("Auto-save error:", err);
+      setUploadError("Gagal menyimpan otomatis. Kamu masih bisa simpan ke HP.");
+    } finally {
+      setUploadingGallery(false);
+    }
+  }, []);
 
   const goToResult = async () => {
     // Acak urutan pose untuk kolom kedua (pasti berbeda dari [0, 1, 2, 3])
@@ -283,15 +322,19 @@ export function PhotoboothFlow() {
     ];
     const picked = candidates[Math.floor(Math.random() * candidates.length)];
     setRandomOrder(picked);
+    setUploadedToGallery(false);
     setStep("result");
-    await generateResult(selectedFrame, picked);
+    const canvas = await generateResult(selectedFrame, picked);
+    if (canvas) {
+      void autoSaveToCloud(canvas, selectedFrame.name);
+    }
   };
 
   const handleDownloadHD = () => {
     if (!resultDataUrl) return;
     const a = document.createElement("a");
     a.href = resultDataUrl;
-    a.download = `connectframe-gsja-${Date.now()}.png`;
+    a.download = `grace-freddy-121226-${Date.now()}.png`;
     a.click();
   };
 
@@ -310,7 +353,7 @@ export function PhotoboothFlow() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `connectframe-gsja-${Date.now()}.${ext}`;
+      a.download = `grace-freddy-121226-${Date.now()}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (err) {
@@ -327,15 +370,15 @@ export function PhotoboothFlow() {
     try {
       const res = await fetch(resultDataUrl);
       const blob = await res.blob();
-      const file = new File([blob], `connectframe-gsja-${Date.now()}.png`, {
+      const file = new File([blob], `grace-freddy-121226-${Date.now()}.png`, {
         type: "image/png",
       });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: "ConnectFrame — GSJA El Shaddai Batu Kajang",
-          text: "Momen Natal: Terang Di Dalam Kegelapan ✨",
+          title: "Grace & Freddy — 12.12.26",
+          text: "Momen bahagia di pernikahan Grace & Freddy ✨",
         });
         return;
       }
@@ -346,7 +389,7 @@ export function PhotoboothFlow() {
   };
 
   const handleUploadToGallery = async () => {
-    if (!resultCanvasRef.current || uploadingGallery || uploadedToGallery) return;
+    if (!resultCanvasRef.current || uploadingGallery) return;
     setUploadingGallery(true);
     setUploadError(null);
     try {
@@ -387,18 +430,18 @@ export function PhotoboothFlow() {
           </button>
         )}
 
-        <div className="flex items-center gap-2 rounded-full bg-amber-100 px-4 py-1.5 text-xs font-extrabold text-amber-900 tabular-nums">
+        <div className="flex items-center gap-2 rounded-full bg-[#2D4436] px-4 py-1.5 text-xs font-extrabold text-[#F5E6C4] tabular-nums">
           {step === "select-frame" && "Langkah 1 / 3: Pilih Frame"}
           {step === "capture" && `Langkah 2 / 3: Foto (${takenCount}/4)`}
-          {step === "result" && "Langkah 3 / 3: Simpan Foto"}
+          {step === "result" && "Langkah 3 / 3: Hasil Foto"}
         </div>
 
         <Link
           href="/gallery"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border-2 border-[#E2D9C5] bg-white px-3.5 py-2 text-sm font-bold text-[#2D4436] shadow-sm hover:bg-[#FAF7F0]"
         >
-          <Images className="h-4 w-4 text-sky-600" />
-          <span className="hidden sm:inline">Galeri</span>
+          <Images className="h-4 w-4 text-[#B68B35]" aria-hidden="true" />
+          <span className="hidden sm:inline">Album</span>
         </Link>
       </header>
 
@@ -445,11 +488,11 @@ export function PhotoboothFlow() {
           )}
 
           <div className="sticky bottom-3 z-30 mt-8 flex justify-center">
-            <div className="w-full max-w-md rounded-2xl bg-[#FFFBF2]/90 p-1.5 backdrop-blur-md">
+            <div className="w-full max-w-md rounded-2xl bg-[#FAF7F0]/90 p-1.5 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setStep("capture")}
-                className="inline-flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-sky-600 px-8 py-4 text-lg font-extrabold text-white shadow-xl shadow-sky-600/25 transition hover:bg-sky-700 active:scale-[0.98]"
+                className="inline-flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-[#2D4436] px-8 py-4 text-lg font-extrabold text-[#FAF7F0] shadow-xl shadow-[#2D4436]/25 transition hover:bg-[#385544] active:scale-[0.98]"
               >
                 Lanjut Ambil Foto
                 <ArrowRight className="h-5 w-5" aria-hidden="true" />
@@ -557,9 +600,9 @@ export function PhotoboothFlow() {
                   type="button"
                   disabled={countdown !== null || isAutoSequence || Boolean(cameraError)}
                   onClick={handleStartAutoSession}
-                  className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2.5 rounded-2xl bg-sky-600 px-6 py-3.5 text-base font-extrabold text-white shadow-lg shadow-sky-600/25 transition hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2.5 rounded-2xl bg-[#2D4436] px-6 py-3.5 text-base font-extrabold text-[#FAF7F0] shadow-lg shadow-[#2D4436]/25 transition hover:bg-[#385544] disabled:opacity-50"
                 >
-                  <Camera className="h-5 w-5" />
+                  <Camera className="h-5 w-5" aria-hidden="true" />
                   {isAutoSequence
                     ? `Sedang Mengambil Pose ${activeSlot + 1}/4...`
                     : allTaken
@@ -571,9 +614,9 @@ export function PhotoboothFlow() {
                   <button
                     type="button"
                     onClick={goToResult}
-                    className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3.5 text-base font-extrabold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700"
+                    className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl bg-[#C9A24D] px-6 py-3.5 text-base font-extrabold text-white shadow-lg shadow-[#C9A24D]/30 transition hover:bg-[#B68B35]"
                   >
-                    <Sparkles className="h-5 w-5" />
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
                     Lihat Hasil
                   </button>
                 )}
@@ -641,15 +684,41 @@ export function PhotoboothFlow() {
       {step === "result" && (
         <section className="flex flex-1 flex-col items-center gap-6 pb-8">
           <div className="text-center">
-            <h1 className="text-2xl font-extrabold text-slate-900">Hasil Fotomu Siap!</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Simpan foto HD ke HP kamu, atau bagikan ke Galeri Bersama gereja.
+            <h1 className="text-2xl font-extrabold text-[#2D4436]">Hasil Fotomu Siap!</h1>
+            <p className="mt-1 text-sm text-[#4A6153]">
+              Fotomu otomatis tersimpan ke Album Pernikahan Grace &amp; Freddy.
             </p>
+          </div>
+
+          {/* Status Auto-Save */}
+          <div className="w-full max-w-2xl">
+            {uploadingGallery && (
+              <div className="rounded-2xl border border-[#C9A24D]/50 bg-[#FAF7F0] px-4 py-3 text-center text-sm font-bold text-[#2D4436]">
+                Menyimpan otomatis ke Album &amp; Google Drive...
+              </div>
+            )}
+            {uploadedToGallery && !uploadingGallery && (
+              <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+                <span>Tersimpan otomatis ke Album Pernikahan!</span>
+                <Link href="/gallery" className="underline">
+                  Lihat Album →
+                </Link>
+              </div>
+            )}
+            {uploadError && (
+              <p
+                role="alert"
+                className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-center text-xs font-semibold text-rose-700"
+              >
+                {uploadError}
+              </p>
+            )}
           </div>
 
           <div className="grid w-full items-start gap-6 md:grid-cols-[280px_1fr]">
             {/* Preview Hasil */}
-            <div className="mx-auto w-full max-w-[260px] overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-2 shadow-xl">
+            <div className="mx-auto w-full max-w-[260px] overflow-hidden rounded-2xl border-2 border-[#C9A24D]/60 bg-white p-2 shadow-xl">
               {renderingResult || !resultDataUrl ? (
                 <div className="flex aspect-[9/16] items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-500">
                   Menyiapkan foto...
@@ -664,13 +733,13 @@ export function PhotoboothFlow() {
             </div>
 
             {/* Aksi Simpan & Galeri */}
-            <div className="flex flex-col gap-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-col gap-4 rounded-3xl border-2 border-[#E5DEC9] bg-white p-5 shadow-sm">
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={!resultDataUrl}
                   onClick={handleDownloadHD}
-                  className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-sky-600/25 transition hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2D4436] px-5 py-4 text-base font-extrabold text-[#FAF7F0] shadow-lg shadow-[#2D4436]/20 transition hover:bg-[#385544] disabled:opacity-50"
                 >
                   <Download className="h-5 w-5" aria-hidden="true" />
                   Simpan Foto (HD)
@@ -680,9 +749,9 @@ export function PhotoboothFlow() {
                   type="button"
                   disabled={!resultDataUrl || recordingVideo}
                   onClick={handleDownloadVideo}
-                  className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-slate-300 bg-white px-5 py-4 text-base font-extrabold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#E2D9C5] bg-white px-5 py-4 text-base font-extrabold text-[#2D4436] shadow-sm transition hover:bg-[#FAF7F0] disabled:opacity-50"
                 >
-                  <Film className="h-5 w-5 text-violet-600" aria-hidden="true" />
+                  <Film className="h-5 w-5 text-[#B68B35]" aria-hidden="true" />
                   <span className="tabular-nums">
                     {recordingVideo ? `Membuat Video ${videoProgress}%` : "Simpan Video"}
                   </span>
@@ -693,9 +762,9 @@ export function PhotoboothFlow() {
                 type="button"
                 disabled={!resultDataUrl}
                 onClick={handleShareToApps}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-5 py-3 text-sm font-extrabold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#C9A24D]/60 bg-[#FAF7F0] px-5 py-3 text-sm font-extrabold text-[#2D4436] transition hover:bg-[#F3EDE0] disabled:opacity-50"
               >
-                <Share2 className="h-4 w-4" aria-hidden="true" />
+                <Share2 className="h-4 w-4 text-[#B68B35]" aria-hidden="true" />
                 Bagikan ke WhatsApp / Simpan ke Galeri iPhone
               </button>
 
@@ -704,10 +773,10 @@ export function PhotoboothFlow() {
                   htmlFor="sender-name-input"
                   className="block text-sm font-bold text-slate-800"
                 >
-                  Bagikan ke Galeri Bersama Gereja
+                  Kirim Ulang dengan Nama (Opsional)
                 </label>
                 <p className="mb-2.5 text-xs text-slate-500">
-                  Opsional: tulis namamu agar tampil di galeri (foto otomatis dikompres).
+                  Foto sudah tersimpan otomatis. Isi nama jika ingin menandai namamu di album.
                 </p>
                 <input
                   id="sender-name-input"
@@ -716,40 +785,18 @@ export function PhotoboothFlow() {
                   onChange={(e) => setSenderName(e.target.value)}
                   placeholder="Contoh: Kel. Budi"
                   maxLength={40}
-                  disabled={uploadedToGallery}
-                  className="mb-3 w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-base font-medium text-slate-800 focus:border-sky-500 focus:outline-none sm:text-sm"
+                  className="mb-3 w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-base font-medium text-slate-800 focus:border-[#2D4436] focus:outline-none sm:text-sm"
                 />
 
-                {uploadedToGallery ? (
-                  <div className="flex flex-col gap-2 rounded-2xl bg-emerald-50 p-3.5 text-emerald-900">
-                    <div className="flex items-center gap-2 text-sm font-bold">
-                      <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      Berhasil dikirim ke Galeri Gereja!
-                    </div>
-                    <Link
-                      href="/gallery"
-                      className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 underline"
-                    >
-                      Lihat Galeri Bersama sekarang →
-                    </Link>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={uploadingGallery || !resultDataUrl}
-                    onClick={handleUploadToGallery}
-                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-base font-extrabold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50"
-                  >
-                    <Share2 className="h-5 w-5" />
-                    {uploadingGallery ? "Mengompres & Mengirim..." : "Kirim ke Galeri Gereja"}
-                  </button>
-                )}
-
-                {uploadError && (
-                  <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
-                    {uploadError}
-                  </p>
-                )}
+                <button
+                  type="button"
+                  disabled={uploadingGallery || !resultDataUrl}
+                  onClick={handleUploadToGallery}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#C9A24D] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#B68B35] disabled:opacity-50"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  {uploadingGallery ? "Mengirim..." : "Simpan dengan Nama Ini"}
+                </button>
               </div>
 
               {/* Filter Warna Foto */}
