@@ -310,9 +310,9 @@ export function PhotoboothFlow() {
         let driveDataUrl = canvas.toDataURL("image/png");
         let driveMime = "image/png";
         let driveExt = "png";
-        // Jika ukuran base64 PNG melebihi ~3.5MB (batas payload Vercel 4.5MB), gunakan JPEG 0.96 HD
-        if (driveDataUrl.length > 3_500_000) {
-          driveDataUrl = canvas.toDataURL("image/jpeg", 0.96);
+        // Jika ukuran base64 PNG melebihi ~4.2MB (mendekati batas payload Vercel 4.5MB), gunakan JPEG kualitas maksimal 1.0
+        if (driveDataUrl.length > 4_200_000) {
+          driveDataUrl = canvas.toDataURL("image/jpeg", 1.0);
           driveMime = "image/jpeg";
           driveExt = "jpg";
         }
